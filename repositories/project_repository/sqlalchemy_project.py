@@ -1,14 +1,14 @@
-# app/repositories/project_repository/sqlalchemyproject.py
+# app/repositories/project_repository/sqlalchemy_project.py
 from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.schemas.project import ProjectCreate, ProjectUpdate
-from app.repositories.project_repository.abstractproject import AbstractProjectRepository # <-- Assumed name
+# THIS IMPORT IS NOW CORRECT
+from app.repositories.project_repository.abstract_project import AbstractProjectRepository
 from typing import List, Optional
 
 class SQLAlchemyProjectRepository(AbstractProjectRepository):
     
     def __init__(self, db: Session):
-        """ Inject the database session. """
         self.db = db
 
     def get_by_id(self, project_id: int) -> Optional[Project]:

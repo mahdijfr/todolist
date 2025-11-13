@@ -1,5 +1,6 @@
 # app/services/project_service.py
-from app.repositories.project_repository.abstractproject import AbstractProjectRepository # <-- Import the INTERFACE
+# THIS IMPORT IS NOW CORRECT
+from app.repositories.project_repository.abstract_project import AbstractProjectRepository
 from app.schemas.project import ProjectCreate, ProjectUpdate
 from app.models.project import Project
 from app.core.config import settings
@@ -7,10 +8,10 @@ from app.exceptions import service_exceptions as exc
 from typing import List, Dict, Any
 
 class ProjectService:
-    def __init__(self, repository: AbstractProjectRepository): # <-- Depend on the INTERFACE
-        """ Inject the ProjectRepository (Interface). """
+    def __init__(self, repository: AbstractProjectRepository):
         self.repository = repository
-
+    
+    # ... (all other methods are the same as my previous response) ...
     def get_project(self, project_id: int) -> Project:
         project = self.repository.get_by_id(project_id)
         if not project:

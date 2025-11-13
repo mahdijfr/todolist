@@ -1,22 +1,10 @@
-from contextlib import contextmanager
+# database/database.py
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, Session
-from core.config import  DATABASE_URL
+from sqlalchemy.orm import sessionmaker
+from app.core.config import settings  # <-- Import the new 'settings' object
 
-if not DATABASE_URL:
-    raise ValueError("DATABASE_URL environment variable is not set!")
+# Use the DATABASE_URL from the new settings object
+engine = create_engine(settings.DATABASE_URL)
 
-engine = create_engine(DATABASE_URL)
+# This SessionLocal is what FastAPI will use to create sessions
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, expire_on_commit=False, bind=engine)
-
-@contextmanager
-def get_db_session() -> Session:
-    db = SessionLocal()
-    try:
-        yield db
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
-    finally:
-        db.close()

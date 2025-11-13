@@ -1,40 +1,48 @@
-from typing import Optional, List
-
-from sqlalchemy import select
+# app/repositories/task_repository/sqlalchemy_task.py
 from sqlalchemy.orm import Session
+from app.models.task import Task
+from app.schemas.task import TaskCreate, TaskUpdate
+# THIS IMPORT IS NOW CORRECT
+from app.repositories.task_repository.abstract_task import AbstractTaskRepository
+from typing import List, Optional
 
-from models import Task
-from repositories.task_repository.abstract_task import TaskRepository
+class SQLAlchemyTaskRepository(AbstractTaskRepository):
 
-
-class SqlAlchemyTaskRepository(TaskRepository):
-    # The concrete SQLAlchemy implementation of the Task Repository.
-    def __init__(self, session: Session):
-        self.session = session
-
-    def add(self, task: Task) -> Task:
-        self.session.add(task)
-        self.session.flush()
-        return task
+    def __init__(self, db: Session):
+        self.db = db
 
     def get_by_id(self, task_id: int) -> Optional[Task]:
-        return self.session.get(Task, task_id)
+        return self.db.query(Task).filter(Task.id == task_id).first()
 
-    def get_by_name(self, task_name: str) -> Optional[Task]:
-        statement = select(Task).where(Task.title == task_name)
-        return self.session.scalar(statement)
+    def get_by_project_id(self, project_id: int, skip: int = 0, limit: int = 100) -> List[Task]:
+        return (
+            self.db.query(Task)
+            .filter(Task.project_id == project_id)
+            .order_by(Task.id)
+            .offset(skip)
+            .limit(limit)
+            .all()
+        )
 
-    def get_all_for_project(self, project_id: int) -> List[Task]:
-        statement = select(Task).where(Task.project_id == project_id)
-        return list(self.session.scalars(statement).all())
+    def get_count_for_project(self, project_id: int) -> int:
+        return self.db.query(Task).filter(Task.project_id == project_id).count()
 
-    def update(self, task: Task) -> Task:
-        self.session.add(task)
-        self.session.flush()
-        return task
+    def create(self, project_id: int, task_data: TaskCreate) -> Task:
+        db_task = Task(**task_data.model_dump(), project_id=project_id)
+        self.db.add(db_task)
+        self.db.commit()
+        self.db.refresh(db_task)
+        return db_task
 
-    def delete(self, task_id: int) -> None:
-        task = self.get_by_id(task_id)
-        if task:
-            self.session.delete(task)
-            self.session.flush()
+    def update(self, db_task: Task, task_data: TaskUpdate) -> Task:
+        update_data = task_data.model_dump(exclude_unset=True)
+        for key, value in update_data.items():
+            setattr(db_task, key, value)
+        self.db.commit()
+        self.db.refresh(db_task)
+        return db_task
+
+    def delete(self, db_task: Task) -> Task:
+        self.db.delete(db_task)
+        self.db.commit()
+        return db_task

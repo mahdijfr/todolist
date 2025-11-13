@@ -1,0 +1,25 @@
+[tool.poetry]
+name = "todolist-project"
+version = "0.1.0"
+description = "A simple ToDoList application with OOP principles"
+authors = ["itsaboutarman <armansalehi82@aut.ac.ir>"]
+#readme = "README.md"
+packages = [
+    { include = "app" },
+    { include = "core" },
+    { include = "database" },
+    { include = "services" },
+]
+
+[tool.poetry.dependencies]
+python = ">=3.13"
+sqlalchemy = ">=2.0.43,<3.0.0"
+psycopg = {version = ">=3.2.10,<4.0.0", extras = ["binary"]}
+alembic = ">=1.16.5,<2.0.0"
+python-dotenv = ">=1.1.1,<2.0.0"
+typer = {version = ">=0.19.2,<0.20.0", extras = ["all"]}
+rich = ">=14.1.0,<15.0.0"
+
+[build-system]
+requires = ["poetry-core>=1.0.0"]
+build-backend = "poetry.core.masonry.api"

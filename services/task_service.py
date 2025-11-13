@@ -1,68 +1,84 @@
-from datetime import datetime
-from typing import Optional
-from core.exceptions import ProjectNotFoundError, TaskLimitExceededError, TaskNotFoundError
-from models import Task, TaskStatus
-from repositories import TaskRepository, ProjectRepository
-from core.config import MAX_TASKS_PER_PROJECT
-
+from app.repositories.task_repository.abstracttask import AbstractTaskRepository
+from app.repositories.project_repository.abstractproject import AbstractProjectRepository
+from app.schemas.task import TaskCreate, TaskUpdate
+from app.models.task import Task
+from app.core.config import settings # <-- Use new settings object
+from app.exceptions import service_exceptions as exc
+from typing import List, Dict, Any
 
 class TaskService:
-    def __init__(self, task_repo: TaskRepository, project_repo: ProjectRepository):
-        # This ser vice depends on both repositories.
-        self._task_repo = task_repo
-        self._project_repo = project_repo
+    
+    def __init__(
+        self, 
+        task_repo: AbstractTaskRepository, 
+        project_repo: AbstractProjectRepository
+    ):
+        """
+        Inject the Task and Project repositories (Interfaces).
+        """
+        self.task_repo = task_repo
+        self.project_repo = project_repo
 
-    def add_task_to_project(
-            self,
-            project_id: int,
-            title: str,
-            description: Optional[str] = None,
-            deadline: Optional[datetime] = None
-    ) -> Task:
-
-        # Business Rule 1: The project must exist.
-        project = self._project_repo.get_by_id(project_id)
-        if not project:
-            raise ProjectNotFoundError(project_id)
-        # Business Rule 2: Check the task limit for the project.
-        if len(self._task_repo.get_all_for_project(project_id)) >= MAX_TASKS_PER_PROJECT:
-            raise TaskLimitExceededError(project.name, MAX_TASKS_PER_PROJECT)
-
-
-        # If rules pass, create the new task object.
-        new_task = Task(
-            title = title,
-            description = description,
-            deadline = deadline,
-            project_id = project_id
-        )
-
-        # Delegate saving to the repository.
-        return self._task_repo.add(new_task)
-
-    def get_task_by_id(self, task_id: int) -> Task:
-        task = self._task_repo.get_by_id(task_id)
+    def get_task(self, task_id: int) -> Task:
+        """
+        Get a single task by its ID, raising 404 if not found.
+        """
+        task = self.task_repo.get_by_id(task_id)
         if not task:
-            raise TaskNotFoundError(task_id)
+            raise exc.TaskNotFound()
         return task
 
-    def get_task_by_name(self, task_name: str) -> Task:
-        task = self._task_repo.get_by_name(task_name)
-        if not task:
-            raise TaskNotFoundError(task_name)
-        return task
+    def get_tasks_for_project(self, project_id: int, page: int, page_size: int) -> Dict[str, Any]:
+        """
+        Get a paginated list of tasks for a specific project.
+        """
+        # Rule 1: Check if the project exists
+        if not self.project_repo.get_by_id(project_id):
+            raise exc.ProjectNotFound()
+            
+        skip = (page - 1) * page_size
+        limit = page_size
+        
+        tasks = self.task_repo.get_by_project_id(project_id, skip=skip, limit=limit)
+        total_count = self.task_repo.get_count_for_project(project_id)
+        
+        return {
+            "items": tasks,
+            "total_items": total_count,
+            "page": page,
+            "page_size": page_size
+        }
 
-    def change_task_status(self, task_id: int, new_status: TaskStatus) -> Task:
-        task_to_update = self.get_task_by_id(task_id)
-        # Business Rule: You could add rules here, e.g., a 'DONE' task cannot be moved back to 'TO DO'
-        # For now, we keep it simple.
+    def create_task(self, project_id: int, task_data: TaskCreate) -> Task:
+        """
+        Create a new task for a project, checking business rules.
+        """
+        # Rule 1: Project must exist
+        if not self.project_repo.get_by_id(project_id):
+            raise exc.ProjectNotFound()
+            
+        # Rule 2: Check task limit for the project
+        if self.task_repo.get_count_for_project(project_id) >= settings.MAX_TASKS_PER_PROJECT:
+            raise exc.TaskLimitReached()
+            
+        # Pass project_id and data to the repository's create method
+        return self.task_repo.create(project_id, task_data)
 
-        task_to_update.status = new_status
+    def update_task(self, task_id: int, task_data: TaskUpdate) -> Task:
+        """
+        Update an existing task.
+        """
+        # Rule 1: Task must exist
+        db_task = self.get_task(task_id) # Uses the 404-checked method
+            
+        # (Add any other task-specific update rules here if needed)
+            
+        return self.task_repo.update(db_task, task_data)
 
-        # Business Logic: If a task is marked as done, set its completion time.
-        if new_status == TaskStatus.DONE and task_to_update.closed_at is None:
-            task_to_update.closed_at = datetime.utcnow()
-        elif new_status != TaskStatus.DONE:
-            task_to_update.closed_at = None
-
-        return self._task_repo.update(task_to_update)
+    def delete_task(self, task_id: int):
+        """
+        Delete an existing task.
+        """
+        db_task = self.get_task(task_id) # Uses the 404-checked method
+        self.task_repo.delete(db_task)
+        # No return value needed for a 204 response

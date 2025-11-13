@@ -1,39 +1,44 @@
-from typing import Optional, List
-
-from sqlalchemy import select
+# app/repositories/project_repository/sqlalchemyproject.py
 from sqlalchemy.orm import Session
+from app.models.project import Project
+from app.schemas.project import ProjectCreate, ProjectUpdate
+from app.repositories.project_repository.abstractproject import AbstractProjectRepository # <-- Assumed name
+from typing import List, Optional
 
-from models import Project
-from repositories.project_repository.abstract_project import ProjectRepository
-
-
-class SqlAlchemyProjectRepository(ProjectRepository):
-    def __init__(self, session: Session):
-        self.session = session
-
-    def add(self, project: Project) -> Project:
-        self.session.add(project)
-        self.session.flush()
-        return project
+class SQLAlchemyProjectRepository(AbstractProjectRepository):
+    
+    def __init__(self, db: Session):
+        """ Inject the database session. """
+        self.db = db
 
     def get_by_id(self, project_id: int) -> Optional[Project]:
-        return self.session.get(Project, project_id)
+        return self.db.query(Project).filter(Project.id == project_id).first()
 
-    def get_by_name(self, project_name: str) -> Optional[Project]:
-        statement = select(Project).filter_by(name=project_name)
-        return self.session.scalars(statement).first()
+    def get_by_name(self, name: str) -> Optional[Project]:
+        return self.db.query(Project).filter(Project.name == name).first()
 
-    def get_all(self) -> List[Project]:
-        statement = select(Project)
-        return list(self.session.scalars(statement).all())
+    def get_all(self, skip: int = 0, limit: int = 100) -> List[Project]:
+        return self.db.query(Project).order_by(Project.id).offset(skip).limit(limit).all()
+    
+    def get_count(self) -> int:
+        return self.db.query(Project).count()
 
-    def update(self, project: Project) -> Project:
-        self.session.add(project)
-        self.session.flush()
-        return project
+    def create(self, project_data: ProjectCreate) -> Project:
+        db_project = Project(**project_data.model_dump())
+        self.db.add(db_project)
+        self.db.commit()
+        self.db.refresh(db_project)
+        return db_project
 
-    def delete(self, project_id: int) -> None:
-        project = self.get_by_id(project_id)
-        if project:
-            self.session.delete(project)
-            self.session.flush()
+    def update(self, db_project: Project, project_data: ProjectUpdate) -> Project:
+        update_data = project_data.model_dump(exclude_unset=True)
+        for key, value in update_data.items():
+            setattr(db_project, key, value)
+        self.db.commit()
+        self.db.refresh(db_project)
+        return db_project
+
+    def delete(self, db_project: Project) -> Project:
+        self.db.delete(db_project)
+        self.db.commit()
+        return db_project
